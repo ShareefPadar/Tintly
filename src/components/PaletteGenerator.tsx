@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import ColorColumn from './ColorColumn';
 import ShadesModal from './ShadesModal';
 import { generateRandomHex, hexToRgb } from '@/utils/colors';
+import { useToast } from '@/hooks/useToast';
 
 interface ColorState {
     hex: string;
@@ -14,12 +15,12 @@ interface ColorState {
 
 export default function PaletteGenerator() {
     const [colors, setColors] = useState<ColorState[]>([]);
-    const [toastMessage, setToastMessage] = useState<string | null>(null);
     const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
     const [shadesColor, setShadesColor] = useState<string | null>(null);
     const router = useRouter();
     const searchParams = useSearchParams();
     const initialized = useRef(false);
+    const { message: toastMessage, showToast } = useToast();
 
     // Sync state to URL
     useEffect(() => {
@@ -73,7 +74,15 @@ export default function PaletteGenerator() {
         generatePalette();
     }, [generatePalette, searchParams]);
 
-    // Keyboard listeners
+    const toggleLock = useCallback((index: number) => {
+        setColors(prev => {
+            const newColors = [...prev];
+            newColors[index] = { ...newColors[index], locked: !newColors[index].locked };
+            return newColors;
+        });
+    }, []);
+
+    // Keyboard listeners (FIXED: added toggleLock to dependencies)
     useEffect(() => {
         const handleKeyDown = (e: KeyboardEvent) => {
             if (e.code === 'Space') {
@@ -87,43 +96,24 @@ export default function PaletteGenerator() {
 
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [generatePalette, hoveredIndex]);
+    }, [generatePalette, hoveredIndex, toggleLock]);
 
-    const toggleLock = (index: number) => {
-        setColors(prev => {
-            const newColors = [...prev];
-            newColors[index] = { ...newColors[index], locked: !newColors[index].locked };
-            return newColors;
-        });
-    };
-
-    const copyToClipboard = (color: string, isShift: boolean) => {
+    const copyToClipboard = useCallback((color: string, isShift: boolean) => {
         let textToCopy = color;
         if (isShift) {
             const rgb = hexToRgb(color);
             if (rgb) textToCopy = `rgb(${rgb.r}, ${rgb.g}, ${rgb.b})`;
         }
+        showToast(`Copied ${textToCopy}!`);
+    }, [showToast]);
 
-        navigator.clipboard.writeText(textToCopy).then(() => {
-            setToastMessage(`Copied ${textToCopy}!`);
-            setTimeout(() => setToastMessage(null), 2000);
-        });
-    };
-
-    const handleCopy = (text: string) => {
-        navigator.clipboard.writeText(text).then(() => {
-            setToastMessage(`Copied ${text}!`);
-            setTimeout(() => setToastMessage(null), 2000);
-        });
-    };
-
-    const updateColor = (index: number, newColor: string) => {
+    const updateColor = useCallback((index: number, newColor: string) => {
         setColors(prev => {
             const newColors = [...prev];
             newColors[index] = { ...newColors[index], hex: newColor };
             return newColors;
         });
-    };
+    }, []);
 
     return (
         <main className="flex flex-col md:flex-row h-screen w-full relative">
@@ -146,7 +136,7 @@ export default function PaletteGenerator() {
                 <ShadesModal
                     baseColor={shadesColor}
                     onClose={() => setShadesColor(null)}
-                    onCopy={handleCopy}
+                    onCopy={showToast}
                 />
             )}
 

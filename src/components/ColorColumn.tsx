@@ -1,8 +1,8 @@
 'use client';
 
-import { useState } from 'react';
-import { Lock, Unlock, Copy } from 'lucide-react';
-import { getContrastColor } from '@/utils/colors';
+import { useState, useEffect, memo } from 'react';
+import { Lock, Unlock, Copy, Layers } from 'lucide-react';
+import { getContrastColor, expandHexCode } from '@/utils/colors';
 
 interface ColorColumnProps {
     color: string;
@@ -14,7 +14,7 @@ interface ColorColumnProps {
     onColorChange: (newColor: string) => void;
 }
 
-export default function ColorColumn({ color, locked, onLockToggle, onCopy, onHover, onShadesClick, onColorChange }: ColorColumnProps) {
+function ColorColumn({ color, locked, onLockToggle, onCopy, onHover, onShadesClick, onColorChange }: ColorColumnProps) {
     const textColor = getContrastColor(color);
     const [hexInput, setHexInput] = useState(color.replace('#', '').toUpperCase());
     const [isEditing, setIsEditing] = useState(false);
@@ -31,19 +31,11 @@ export default function ColorColumn({ color, locked, onLockToggle, onCopy, onHov
 
     const handleHexKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
         if (e.key === 'Enter') {
-            let val = hexInput.toUpperCase().replace(/[^0-9A-F]/g, '');
+            const expanded = expandHexCode(hexInput);
 
-            if (val.length === 1) {
-                val = val.repeat(6);
-            } else if (val.length === 2) {
-                val = val.repeat(3);
-            } else if (val.length === 3) {
-                val = val.repeat(2);
-            }
-
-            if (val.length === 6) {
-                onColorChange('#' + val);
-                setHexInput(val);
+            if (expanded) {
+                onColorChange('#' + expanded);
+                setHexInput(expanded);
                 (e.target as HTMLInputElement).blur();
                 setIsEditing(false);
             }
@@ -54,12 +46,12 @@ export default function ColorColumn({ color, locked, onLockToggle, onCopy, onHov
         }
     };
 
-    // Sync hex input when color changes externally
-    useState(() => {
+    // Sync hex input when color changes externally (FIXED: was using useState incorrectly)
+    useEffect(() => {
         if (!isEditing) {
             setHexInput(color.replace('#', '').toUpperCase());
         }
-    });
+    }, [color, isEditing]);
 
     return (
         <div
@@ -88,6 +80,7 @@ export default function ColorColumn({ color, locked, onLockToggle, onCopy, onHov
                         style={{ color: textColor }}
                         maxLength={6}
                         placeholder="000000"
+                        aria-label="Hex color code input"
                     />
                 </div>
 
@@ -125,9 +118,7 @@ export default function ColorColumn({ color, locked, onLockToggle, onCopy, onHov
                         aria-label={`View shades of ${color}`}
                         title="View Shades"
                     >
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="lucide lucide-layers">
-                            <path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z" /><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65" /><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65" />
-                        </svg>
+                        <Layers size={20} />
                     </button>
                 </div>
             </div>
@@ -138,3 +129,6 @@ export default function ColorColumn({ color, locked, onLockToggle, onCopy, onHov
         </div >
     );
 }
+
+// Optimize with React.memo to prevent unnecessary re-renders
+export default memo(ColorColumn);

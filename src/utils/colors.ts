@@ -103,3 +103,19 @@ export function hsbToHex(h: number, s: number, b: number): string {
 
   return rgbToHex(f(5) * 255, f(3) * 255, f(1) * 255);
 }
+
+/**
+ * Expands short hex codes to full 6-character codes
+ * F -> FFFFFF, 3A -> 3A3A3A, 123 -> 123123
+ */
+export function expandHexCode(input: string): string {
+  const cleaned = input.toUpperCase().replace(/[^0-9A-F]/g, '');
+
+  if (cleaned.length === 1) return cleaned.repeat(6);
+  if (cleaned.length === 2) return cleaned.repeat(3);
+  if (cleaned.length === 3) return cleaned.repeat(2);
+  if (cleaned.length === 6) return cleaned;
+
+  return '';
+}
+

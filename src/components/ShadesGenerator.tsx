@@ -1,21 +1,23 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { Copy, RefreshCcw } from 'lucide-react';
-import { generateRandomHex, generateShades, getContrastColor, hexToRgb, hexToHsb, rgbToHex, hsbToHex } from '@/utils/colors';
+import { generateRandomHex, generateShades, getContrastColor, hexToRgb, hexToHsb, rgbToHex, hsbToHex, expandHexCode } from '@/utils/colors';
+import { useToast } from '@/hooks/useToast';
 
 export default function ShadesGenerator() {
     const [baseColor, setBaseColor] = useState('#3B82F6');
-    const [hexInput, setHexInput] = useState('3B82F6'); // Store hex without hash for input
-    const [shades, setShades] = useState<string[]>([]);
-    const [toastMessage, setToastMessage] = useState<string | null>(null);
+    const [hexInput, setHexInput] = useState('3B82F6');
     const [rgb, setRgb] = useState({ r: 59, g: 130, b: 246 });
     const [hsb, setHsb] = useState({ h: 217, s: 76, b: 96 });
+    const { message: toastMessage, showToast } = useToast();
+
+    // Memoize shades calculation instead of storing in state
+    const shades = useMemo(() => generateShades(baseColor), [baseColor]);
 
     // Update everything when baseColor changes (from Hex input or Random)
     useEffect(() => {
         if (/^#[0-9A-F]{6}$/i.test(baseColor)) {
-            setShades(generateShades(baseColor));
             const newRgb = hexToRgb(baseColor);
             const newHsb = hexToHsb(baseColor);
             if (newRgb) setRgb(newRgb);
@@ -30,35 +32,17 @@ export default function ShadesGenerator() {
 
     const handleHexKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
         if (e.key === 'Enter') {
-            let val = hexInput.toUpperCase().replace(/[^0-9A-F]/g, '');
+            const expanded = expandHexCode(hexInput);
 
-            if (val.length === 1) {
-                val = val.repeat(6);
-            } else if (val.length === 2) {
-                val = val.repeat(3);
-            } else if (val.length === 3) {
-                // Short hex expansion: 123 -> 112233 is standard, but user asked for "remaining code should be...".
-                // User said "user type 3A (2 chars) -> 3A3A3A".
-                // If user types "123" (3 chars), standard is 112233. 
-                // Let's stick to standard for 3 unless user explicitly asked for repetition.
-                // User behavior for 1 char (F -> FFFFFF) is repetition.
-                // User behavior for 2 chars (3A -> 3A3A3A) is repetition.
-                // It implies a pattern of Repeating the string to fill 6 chars.
-                // 3 chars * 2 = 6. So "123" -> "123123"?
-                // Let's assume repetition to keep consistent with 1 and 2.
-                val = val.repeat(2);
-            }
-
-            if (val.length === 6) {
-                setBaseColor('#' + val);
-                setHexInput(val);
+            if (expanded) {
+                setBaseColor('#' + expanded);
+                setHexInput(expanded);
                 (e.target as HTMLInputElement).blur();
             }
         }
     };
 
     const handleHexChange = (val: string) => {
-        // Allow typing, filtering invalid chars
         const cleaned = val.toUpperCase().replace(/[^0-9A-F]/g, '');
         if (cleaned.length <= 6) {
             setHexInput(cleaned);
@@ -71,7 +55,7 @@ export default function ShadesGenerator() {
     const handleRgbChange = (key: 'r' | 'g' | 'b', value: string) => {
         const num = Math.min(255, Math.max(0, Number(value) || 0));
         const newRgb = { ...rgb, [key]: num };
-        setRgb(newRgb); // Optimistic update
+        setRgb(newRgb);
         setBaseColor(rgbToHex(newRgb.r, newRgb.g, newRgb.b));
     };
 
@@ -81,15 +65,13 @@ export default function ShadesGenerator() {
         else num = Math.min(100, Math.max(0, num));
 
         const newHsb = { ...hsb, [key]: num };
-        setHsb(newHsb); // Optimistic update
+        setHsb(newHsb);
         setBaseColor(hsbToHex(newHsb.h, newHsb.s, newHsb.b));
     };
 
     const copyToClipboard = (text: string) => {
-        navigator.clipboard.writeText(text).then(() => {
-            setToastMessage(`Copied ${text}!`);
-            setTimeout(() => setToastMessage(null), 2000);
-        });
+        navigator.clipboard.writeText(text);
+        showToast(`Copied ${text}!`);
     };
 
     return (
@@ -117,6 +99,7 @@ export default function ShadesGenerator() {
                                 value={baseColor}
                                 onChange={(e) => setBaseColor(e.target.value)}
                                 className="w-12 h-12 rounded-lg cursor-pointer border-none p-0 bg-transparent flex-shrink-0"
+                                aria-label="Color picker"
                             />
                             <div className="flex-1 flex items-center gap-1 font-mono text-lg">
                                 <span className="opacity-50 select-none">#</span>
@@ -128,6 +111,7 @@ export default function ShadesGenerator() {
                                     className="w-full bg-transparent uppercase outline-none"
                                     maxLength={6}
                                     placeholder="000000"
+                                    aria-label="Hex color code input"
                                 />
                             </div>
                         </div>
@@ -137,15 +121,16 @@ export default function ShadesGenerator() {
                     <div className="space-y-2">
                         <label className="text-sm font-medium opacity-70">RGB</label>
                         <div className="grid grid-cols-3 gap-2">
-                            {['r', 'g', 'b'].map((key) => (
+                            {(['r', 'g', 'b'] as const).map((key) => (
                                 <div key={key} className="bg-gray-50 dark:bg-white/5 p-3 rounded-xl flex flex-col focus-within:ring-1 focus-within:ring-black dark:focus-within:ring-white">
                                     <label className="text-[10px] font-bold opacity-50 uppercase">{key}</label>
                                     <input
                                         type="number"
                                         min="0" max="255"
-                                        value={rgb[key as keyof typeof rgb]}
-                                        onChange={(e) => handleRgbChange(key as 'r' | 'g' | 'b', e.target.value)}
+                                        value={rgb[key]}
+                                        onChange={(e) => handleRgbChange(key, e.target.value)}
                                         className="bg-transparent font-mono text-sm outline-none w-full"
+                                        aria-label={`RGB ${key.toUpperCase()} value`}
                                     />
                                 </div>
                             ))}
@@ -156,16 +141,17 @@ export default function ShadesGenerator() {
                     <div className="space-y-2">
                         <label className="text-sm font-medium opacity-70">HSB</label>
                         <div className="grid grid-cols-3 gap-2">
-                            {['h', 's', 'b'].map((key) => (
+                            {(['h', 's', 'b'] as const).map((key) => (
                                 <div key={key} className="bg-gray-50 dark:bg-white/5 p-3 rounded-xl flex flex-col focus-within:ring-1 focus-within:ring-black dark:focus-within:ring-white">
                                     <label className="text-[10px] font-bold opacity-50 uppercase">{key}</label>
                                     <div className="flex items-center">
                                         <input
                                             type="number"
                                             min="0" max={key === 'h' ? 360 : 100}
-                                            value={hsb[key as keyof typeof hsb]}
-                                            onChange={(e) => handleHsbChange(key as 'h' | 's' | 'b', e.target.value)}
+                                            value={hsb[key]}
+                                            onChange={(e) => handleHsbChange(key, e.target.value)}
                                             className="bg-transparent font-mono text-sm outline-none w-full"
+                                            aria-label={`HSB ${key.toUpperCase()} value`}
                                         />
                                         <span className="text-xs opacity-50">{key === 'h' ? '°' : '%'}</span>
                                     </div>
@@ -191,6 +177,9 @@ export default function ShadesGenerator() {
                                 className="relative group rounded-2xl flex flex-col items-center justify-center p-6 shadow-sm transition-transform hover:scale-[1.02] hover:shadow-xl cursor-pointer"
                                 style={{ backgroundColor: shade, color: textColor }}
                                 onClick={() => copyToClipboard(shade)}
+                                role="button"
+                                tabIndex={0}
+                                aria-label={`Copy shade ${shade}`}
                             >
                                 <span className="font-bold text-xl mb-1">{shade}</span>
                                 <span className="text-xs opacity-60">{(index * 10) + 5}% L</span>

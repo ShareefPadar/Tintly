@@ -1,8 +1,9 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { Copy, Plus, X, RefreshCcw } from 'lucide-react';
-import { generateRandomHex } from '@/utils/colors';
+import { generateRandomHex, expandHexCode } from '@/utils/colors';
+import { useToast } from '@/hooks/useToast';
 
 interface GradientStop {
     id: string;
@@ -16,9 +17,14 @@ export default function GradientBuilder() {
         { id: '2', color: generateRandomHex(), position: 100 }
     ]);
     const [angle, setAngle] = useState(90);
-    const [toastMessage, setToastMessage] = useState<string | null>(null);
-    const [editingStopId, setEditingStopId] = useState<string | null>(null);
     const [hexInputs, setHexInputs] = useState<Record<string, string>>({});
+    const { message: toastMessage, showToast } = useToast();
+
+    // Memoize gradient string to avoid recalculation on every render
+    const gradientString = useMemo(
+        () => `linear-gradient(${angle}deg, ${stops.map(s => `${s.color} ${s.position}%`).join(', ')})`,
+        [angle, stops]
+    );
 
     // Initialize hex inputs when stops change
     useEffect(() => {
@@ -31,9 +37,7 @@ export default function GradientBuilder() {
         if (Object.keys(newInputs).length > 0) {
             setHexInputs(prev => ({ ...prev, ...newInputs }));
         }
-    }, [stops]);
-
-    const gradientString = `linear-gradient(${angle}deg, ${stops.map(s => `${s.color} ${s.position}%`).join(', ')})`;
+    }, [stops, hexInputs]);
 
     const addStop = () => {
         if (stops.length >= 3) return;
@@ -71,20 +75,11 @@ export default function GradientBuilder() {
 
     const handleHexKeyDown = (id: string, e: React.KeyboardEvent<HTMLInputElement>) => {
         if (e.key === 'Enter') {
-            let val = hexInputs[id] || '';
-            val = val.toUpperCase().replace(/[^0-9A-F]/g, '');
+            const expanded = expandHexCode(hexInputs[id] || '');
 
-            if (val.length === 1) {
-                val = val.repeat(6);
-            } else if (val.length === 2) {
-                val = val.repeat(3);
-            } else if (val.length === 3) {
-                val = val.repeat(2);
-            }
-
-            if (val.length === 6) {
-                updateStop(id, 'color', '#' + val);
-                setHexInputs(prev => ({ ...prev, [id]: val }));
+            if (expanded) {
+                updateStop(id, 'color', '#' + expanded);
+                setHexInputs(prev => ({ ...prev, [id]: expanded }));
                 (e.target as HTMLInputElement).blur();
             }
         }
@@ -100,10 +95,8 @@ export default function GradientBuilder() {
 
     const copyCss = () => {
         const code = `background: ${gradientString};`;
-        navigator.clipboard.writeText(code).then(() => {
-            setToastMessage('CSS copied!');
-            setTimeout(() => setToastMessage(null), 2000);
-        });
+        showToast('CSS copied!');
+        navigator.clipboard.writeText(code);
     };
 
     return (
@@ -131,6 +124,7 @@ export default function GradientBuilder() {
                             value={angle}
                             onChange={(e) => setAngle(Number(e.target.value))}
                             className="w-full accent-black dark:accent-white h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer"
+                            aria-label="Gradient angle"
                         />
                     </div>
 
@@ -158,6 +152,7 @@ export default function GradientBuilder() {
                                         setHexInputs(prev => ({ ...prev, [stop.id]: e.target.value.replace('#', '').toUpperCase() }));
                                     }}
                                     className="w-10 h-10 rounded cursor-pointer border-none p-0 bg-transparent flex-shrink-0"
+                                    aria-label={`Color stop ${index + 1}`}
                                 />
                                 <div className="flex-1 space-y-2">
                                     <div className="flex items-center gap-1 font-mono text-sm focus-within:ring-1 focus-within:ring-black dark:focus-within:ring-white rounded px-2 py-1">
@@ -170,6 +165,7 @@ export default function GradientBuilder() {
                                             className="w-full bg-transparent uppercase outline-none"
                                             maxLength={6}
                                             placeholder="000000"
+                                            aria-label={`Hex code for color stop ${index + 1}`}
                                         />
                                     </div>
                                     <input
@@ -179,10 +175,11 @@ export default function GradientBuilder() {
                                         value={stop.position}
                                         onChange={(e) => updateStop(stop.id, 'position', Number(e.target.value))}
                                         className="w-full h-1 bg-gray-200 rounded-lg appearance-none cursor-pointer"
+                                        aria-label={`Position for color stop ${index + 1}`}
                                     />
                                 </div>
                                 {stops.length > 2 && index === 1 && (
-                                    <button onClick={() => removeStop(stop.id)} className="opacity-50 hover:opacity-100">
+                                    <button onClick={() => removeStop(stop.id)} className="opacity-50 hover:opacity-100" aria-label="Remove middle color stop">
                                         <X size={16} />
                                     </button>
                                 )}
